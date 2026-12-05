@@ -62,6 +62,10 @@ readonly ROOT_START_SECTOR=2654208
 
 readonly CACHE_DIR="${GAMEFORCE_ACE_CACHE:-$HOME/.cache/gameforce-ace-arch}"
 
+# The GPU clock module and governor rule are written by the setup script, so a new card and a running Ace get the same files.
+script_dir=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+readonly GPU_CLOCK_SETUP="$script_dir/setup-gameforce-ace-gpu-clock.sh"
+
 die() {
 	printf 'Error: %s\n' "$*" >&2
 	exit 1
@@ -105,6 +109,7 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
 	exit 0
 fi
 [[ $# -eq 0 ]] || die "Unexpected argument: $1"
+[[ -f "$GPU_CLOCK_SETUP" ]] || die "setup-gameforce-ace-gpu-clock.sh must be in the same folder as this script."
 
 required_commands=(
 	curl git make gcc python3 dtc swig openssl aarch64-linux-gnu-gcc
@@ -471,10 +476,12 @@ sudo install -d "$dkms_src"
 sudo install -m 0644 "$work_dir/dkms.conf" "$dkms_src/dkms.conf"
 sudo install -m 0644 "$work_dir/dkms-makefile" "$dkms_src/Makefile"
 sudo arch-chroot "$root_mount" dkms install gameforce-ace-drivers/1.0 -k "$kernel_release"
+sudo env ACE_SETUP_ROOT="$root_mount" bash "$GPU_CLOCK_SETUP" >/dev/null
+sudo arch-chroot "$root_mount" dkms install ace-gpu-clock/1.0 -k "$kernel_release"
 # The charger's regulator and charger drivers declare no module alias (mainline expects them built in), so nothing autoloads them.
 sudo install -d "$root_mount/etc/modules-load.d"
 printf 'bq257xx\nbq257xx-regulator\nbq257xx_charger\n' | sudo tee "$root_mount/etc/modules-load.d/gameforce-ace.conf" >/dev/null
-for driver_module in panel-himax-hx8394 bq257xx bq257xx-regulator bq257xx_charger adc-joystick pwm-gpio phy-rockchip-samsung-dcphy; do
+for driver_module in panel-himax-hx8394 bq257xx bq257xx-regulator bq257xx_charger adc-joystick pwm-gpio ace-gpu-clock phy-rockchip-samsung-dcphy; do
 	found_module=$(sudo find "$root_mount/usr/lib/modules/$kernel_release" -name "$driver_module.ko*" -print -quit)
 	[[ -n "$found_module" ]] || die "Module $driver_module is missing for kernel $kernel_release."
 done

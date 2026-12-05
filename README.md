@@ -34,9 +34,10 @@ Pinned versions: U-Boot v2026.07, Rockchip BL31 v1.47 and DDR blob v1.10, driver
 | `setup-gameforce-ace-phosh.sh` | Ace | Installs the Phosh touch desktop and starts it at boot |
 | `setup-gameforce-ace-gamepad.sh` | Ace | Merges the controls into one Xbox-style gamepad |
 | `setup-gameforce-ace-powerkey-wake.sh` | Ace | Lets the power button wake the Ace from suspend |
+| `setup-gameforce-ace-gpu-clock.sh` | Ace | Runs the GPU at its rated 1000 MHz and keeps it at full speed (already applied on new cards) |
 | `install-gameforce-ace-to-emmc.sh` | Ace | Copies the SD-card system and its loader to the internal eMMC |
 
-Every script prints its options with `--help`. The three `setup-` scripts can be run again safely and have an `--undo` option.
+Every script prints its options with `--help`. The four `setup-` scripts can be run again safely and have an `--undo` option.
 
 ## Quick start
 
@@ -73,6 +74,8 @@ sudo ./setup-gameforce-ace-gamepad.sh        # one standard gamepad
 sudo ./setup-gameforce-ace-powerkey-wake.sh  # power button wakes from suspend
 ```
 
+The GPU clock setup is already on the card. Run `setup-gameforce-ace-gpu-clock.sh` only on a system built before that was added, or with `--undo` to turn it off.
+
 ### 4. Install to the internal eMMC (optional)
 
 This erases the eMMC, including any ROCKNIX or Android system on it. Boot from the SD card, then:
@@ -97,6 +100,7 @@ When it finishes, power off, remove the SD card and power on. The Ace now boots 
 - Unpacks the generic Arch Linux ARM aarch64 root filesystem and updates it with `pacman -Syu` in an emulated chroot.
 - Adds what the Arch kernel lacks for this device, as DKMS modules built from mainline Linux sources: the display panel, the battery charger (needed for USB-C and the battery gauge), the analog sticks and the PWM used by the vibration motors. DKMS rebuilds them on every kernel update.
 - Installs the Wi-Fi and Bluetooth firmware that `linux-firmware` does not carry.
+- Sets the GPU up to run at its rated 1000 MHz and stay at full speed, using the files from `setup-gameforce-ace-gpu-clock.sh`. That script must be in the same folder as the build script.
 - Writes an `extlinux.conf` boot entry and `fstab` that refer to the filesystems by UUID.
 
 It does not install a desktop, audio packages, a network manager or an SSH server.
@@ -126,6 +130,17 @@ The kernel exposes the Ace's controls as three separate devices, with the trigge
 ### `setup-gameforce-ace-powerkey-wake.sh`
 
 Without it, the Ace suspends normally but only plugging in the charger wakes it. The script installs a tiny DKMS kernel module that makes the power button's interrupt a wake source. It is loaded at boot and rebuilt on kernel updates.
+
+### `setup-gameforce-ace-gpu-clock.sh`
+
+The GPU's top frequency step is 1000 MHz, but the mainline kernel has no clock source that can produce 1000 MHz, so that step really runs at 850 MHz. The script does two things:
+
+- **1000 MHz.** A tiny DKMS kernel module raises the one clock generator that only the GPU uses (NPLL) from 850 to 1000 MHz. It is loaded before the GPU driver at every boot and rebuilt on kernel updates. The voltage for this step is unchanged (850 mV, the chip's rated value).
+- **Full speed all the time.** A udev rule sets the GPU's frequency governor to `performance`, which removes the ramp-up lag of the default on-demand governor.
+
+The GPU draws more power when idle with this setup. `--undo` goes back to 850 MHz and the on-demand governor.
+
+The build script puts this on every new card, so you only need to run the script yourself on an older install, or with `--undo`.
 
 ### `install-gameforce-ace-to-emmc.sh`
 
